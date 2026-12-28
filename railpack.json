@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "deploy": {
+    "startCommand": "if [ -n \"$DISCORD_TOKEN\" ]; then printf '%s\\n' \"$DISCORD_TOKEN\" > token.conf; fi; exec /build/antireport",
+    "inputs": [
+      "...",
+      {
+        "step": "build",
+        "include": [
+          "."
+        ]
+      }
+    ]
+  }
+}
