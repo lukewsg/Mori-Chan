@@ -59,46 +59,78 @@ void report::bot::handleMessage(const dpp::message_create_t &event) noexcept {
         message = &newMessage;
     }
 
+    const dpp::snowflake messageID = event.msg.id;
     const dpp::snowflake messageChannelID = event.msg.channel_id;
+    const std::string content = *message;
+    const std::string avatar = event.msg.author.get_avatar_url();
 
-    auto it = std::find_if(webhooks.begin(), webhooks.end(), [&messageChannelID](const dpp::webhook& wh) {
-        return messageChannelID == wh.channel_id;
-    });
+    withWebhook(messageChannelID, [messageID, messageChannelID, content, name, avatar](dpp::webhook wh) {
+        wh.name = name;
+        wh.avatar_url = avatar;
 
-    if (it != webhooks.end()) {
-        it->avatar_url = event.msg.author.get_avatar_url();
-        it->name = name;
-        
-        bot->message_delete(event.msg.id, messageChannelID);
-        bot->execute_webhook(*it, dpp::message(*message));
-    }
-}
+        // repost first, so the message isn't lost if the webhook no longer works
+        bot->execute_webhook(wh, dpp::message(content), false, 0, "", [messageID, messageChannelID](const dpp::confirmation_callback_t &result) {
+            if (result.is_error()) {
+                bot->log(dpp::ll_error, std::format("Couldn't repost in channel {}: {}", static_cast<uint64_t>(messageChannelID), result.get_error().message));
 
-void report::bot::loadChannelConfig(const std::string &configPath) {
-    std::fstream stream{ configPath.data(), stream.in };
-    
-    if (!stream.is_open())
-        throw ConfigValueException("Couldn't load channel config.");
-
-    for (std::string line; std::getline(stream, line);) {
-        dpp::webhook wh;
-
-        if (line.empty() || line.at(0) == '#')
-            continue;
-
-        for (auto word : std::views::split(line, ',')) {
-            if (wh.token.empty()) {
-                wh = dpp::webhook(std::string(std::string_view(word)));
-                continue;
+                std::lock_guard lock{ webhooksMutex };
+                webhooks.erase(messageChannelID);
+                return;
             }
 
-            wh.channel_id = std::stoull(std::string(std::string_view(word)));
+            bot->message_delete(messageID, messageChannelID);
+        });
+    });
+}
+
+void report::bot::withWebhook(const dpp::snowflake channelId, std::function<void(dpp::webhook)> action) noexcept {
+    {
+        std::unique_lock lock{ webhooksMutex };
+
+        if (auto it = webhooks.find(channelId); it != webhooks.end()) {
+            const dpp::webhook wh = it->second;
+            lock.unlock();
+            action(wh);
+            return;
+        }
+    }
+
+    auto remember = [channelId, action](const dpp::webhook &wh) {
+        {
+            std::lock_guard lock{ webhooksMutex };
+            webhooks.insert_or_assign(channelId, wh);
         }
 
-        webhooks.emplace_back(wh);
-    }
-    
-    bot->log(dpp::ll_info, std::format("Loaded channel config ({} channels).", webhooks.size()));
+        action(wh);
+    };
+
+    // reuse a webhook the bot made earlier, otherwise create one
+    bot->get_channel_webhooks(channelId, [channelId, remember](const dpp::confirmation_callback_t &result) {
+        if (result.is_error()) {
+            bot->log(dpp::ll_error, std::format("Couldn't list webhooks in channel {}: {}", static_cast<uint64_t>(channelId), result.get_error().message));
+            return;
+        }
+
+        for (const auto &[id, wh] : result.get<dpp::webhook_map>()) {
+            if (wh.user_obj.id == bot->me.id && !wh.token.empty()) {
+                remember(wh);
+                return;
+            }
+        }
+
+        dpp::webhook newWebhook;
+        newWebhook.channel_id = channelId;
+        newWebhook.name = "Mori-Chan";
+
+        bot->create_webhook(newWebhook, [channelId, remember](const dpp::confirmation_callback_t &created) {
+            if (created.is_error()) {
+                bot->log(dpp::ll_error, std::format("Couldn't create a webhook in channel {}: {}", static_cast<uint64_t>(channelId), created.get_error().message));
+                return;
+            }
+
+            remember(created.get<dpp::webhook>());
+        });
+    });
 }
 
 void report::bot::loadWordConfig(const std::string &configPath) {
@@ -144,7 +176,6 @@ void report::bot::handler() noexcept {
     bot->on_log(dpp::utility::cout_logger());
 
     try {
-        report::bot::loadChannelConfig("channel.conf");
         report::bot::loadWordConfig("words.conf");
     }
     catch (ConfigValueException &e) {

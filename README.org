@@ -18,18 +18,14 @@ cd antireport-bot
 cmake -B build
 cmake --build build
 #+END_SRC
-then move ~words.conf~, ~channels.conf~, and ~token.conf~ to the build folder and start the bot by running ~./antireport~ in the build directory.
+then move ~words.conf~ and ~token.conf~ to the build folder and start the bot by running ~./antireport~ in the build directory.
 
 * configuration
-the bot must be configured prior to running, especially ~channels.conf~ and ~token.conf~, as it needs the proper webhook urls, channel ids, and token to run.
-both configs come with an example and a comment at the top showing proper usage.
+the bot must be configured prior to running, especially ~token.conf~, as it needs a token to run.
+webhooks are created by the bot itself, which needs the ~Manage Webhooks~ and ~Manage Messages~ permissions.
   
 ** words.conf
 simply add words to the file separated by a newline.
-
-** channels.conf
-add the ~webhook url~ separated by the ~channel id~, which you need to enable developer settings to copy, with each pair separated by a newline.
-you MUST replace the example pairs in ~channel.conf~ with those corresponding to your own servers channels in order for the bot to work.
 
 ** token.conf
 create a bot on https://discord.com/developers/ and enable ~Server Members Intent~ and ~Message Content Intent~, give the bot admin priveldges and invite it to the server. 

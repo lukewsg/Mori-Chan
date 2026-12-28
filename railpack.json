@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.railpack.com",
   "deploy": {
-    "startCommand": "if [ -n \"$DISCORD_TOKEN\" ]; then printf '%s\\n' \"$DISCORD_TOKEN\" > token.conf; fi; if [ -n \"$CHANNEL_WEBHOOKS\" ]; then printf '%s\\n' \"$CHANNEL_WEBHOOKS\" > channel.conf; fi; exec /build/antireport",
+    "startCommand": "if [ -n \"$DISCORD_TOKEN\" ]; then printf '%s\\n' \"$DISCORD_TOKEN\" > token.conf; fi; exec /build/antireport",
     "inputs": [
       "...",
       {
